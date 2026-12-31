@@ -2,11 +2,14 @@ import re
 from pathlib import Path
 from urllib.request import urlopen
 
-SOURCE_URL = "https://iptv-org.github.io/iptv/countries/tr.m3u"
+SOURCE_URLS = {
+    "tr": "https://iptv-org.github.io/iptv/countries/tr.m3u",
+    "us": "https://iptv-org.github.io/iptv/countries/us.m3u",
+}
 OUTPUT_FILE = Path(__file__).parent / "channels.m3u"
 EPG_URL = "https://epgshare01.online/epgshare01/epg_ripper_TR1.xml.gz"
 
-CHANNELS = {
+TURKISH_CHANNELS = {
     "Lalegül TV": "Lalegul TV",
     "TRT 1": "TRT 1",
     "ATV": "ATV (Turkiye)",
@@ -33,6 +36,25 @@ CHANNELS = {
     "TGRT Haber": "TGRT Haber",
 }
 
+FOREIGN_CHANNELS = {
+    "NBC WNBC": "NBC WNBC",
+    "NBC KNBC": "NBC KNBC",
+    "Johnny Carson TV": "Johnny Carson TV",
+    "The Graham Norton Show": "The Graham Norton Show",
+    "SNL Vault": "SNL Vault",
+    "Entertainment Tonight": "Entertainment Tonight",
+    "NBC Comedy Vault": "NBC Comedy Vault",
+    "MovieSphere": "MovieSphere",
+    "Documentary+": "Documentary+",
+    "Curiosity NOW EN": "Curiosity NOW EN",
+    "NBC News NOW": "NBC News NOW",
+}
+
+CHANNELS = {
+    **TURKISH_CHANNELS,
+    **FOREIGN_CHANNELS,
+}
+
 EPG_IDS = {
     "TRT 1": "TRT.1.HD.tr",
     "ATV": "ATV.HD.tr",
@@ -55,7 +77,7 @@ EPG_IDS = {
 }
 
 CHANNEL_GROUPS = {
-    "Ulusal Kanallar": list(CHANNELS),
+    "Ulusal Kanallar": list(TURKISH_CHANNELS),
     "ilyas": [
         "CNBC-e",
         "Habertürk",
@@ -63,6 +85,7 @@ CHANNEL_GROUPS = {
         "TRT 1",
         "Kanal D",
         "Beyaz TV",
+        *FOREIGN_CHANNELS,
     ],
 }
 
@@ -73,8 +96,8 @@ def normalize(name):
     return name.strip().casefold()
 
 
-def main():
-    with urlopen(SOURCE_URL, timeout=30) as response:
+def fetch_channels(source_url):
+    with urlopen(source_url, timeout=30) as response:
         content = response.read().decode("utf-8-sig")
 
     entries = re.split(r"(?m)(?=^#EXTINF:)", content)
@@ -95,6 +118,15 @@ def main():
         name = normalize(match.group(1))
         available.setdefault(name, lines)
 
+    return available
+
+
+def main():
+    available = {
+        country: fetch_channels(source_url)
+        for country, source_url in SOURCE_URLS.items()
+    }
+
     playlist = [f'#EXTM3U x-tvg-url="{EPG_URL}"']
     found = set()
     total_entries = 0
@@ -103,8 +135,10 @@ def main():
         print(f"\n--- {group_name} ---")
 
         for display_name in channel_names:
+            country = "tr" if display_name in TURKISH_CHANNELS else "us"
             source_name = CHANNELS[display_name]
-            entry = available.get(normalize(source_name))
+
+            entry = available[country].get(normalize(source_name))
 
             if not entry:
                 print(f"[MISSING] {display_name}")

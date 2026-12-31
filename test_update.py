@@ -1,5 +1,8 @@
 import re
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from update import (
     CHANNEL_GROUPS,
@@ -7,6 +10,9 @@ from update import (
     EPG_IDS,
     EPG_URL,
     OUTPUT_FILE,
+    SOURCE_URLS,
+    fetch_channels,
+    main,
     normalize,
 )
 
@@ -23,6 +29,194 @@ class TestNormalize(unittest.TestCase):
 
     def test_whitespace_removed(self):
         self.assertEqual(normalize("  TRT 1  "), "trt 1")
+
+
+class TestFetchChannels(unittest.TestCase):
+    def fetch_playlist(self, content):
+        with patch("update.urlopen") as mock_urlopen:
+            response = mock_urlopen.return_value.__enter__.return_value
+            response.read.return_value = content.encode("utf-8")
+
+            return fetch_channels("https://example.com/playlist.m3u")
+
+    def test_fetch_valid_channels(self):
+        content = (
+            "#EXTM3U\n"
+            "#EXTINF:-1,TRT 1 (1080p)\n"
+            "https://example.com/trt1.m3u8\n"
+            "#EXTINF:-1,NBC WNBC\n"
+            "https://example.com/nbc.m3u8\n"
+        )
+
+        channels = self.fetch_playlist(content)
+
+        self.assertEqual(len(channels), 2)
+        self.assertIn("trt 1", channels)
+        self.assertIn("nbc wnbc", channels)
+
+    def test_empty_playlist(self):
+        self.assertEqual(
+            self.fetch_playlist("#EXTM3U\n"),
+            {},
+        )
+
+    def test_duplicate_channel_keeps_first(self):
+        content = (
+            "#EXTM3U\n"
+            "#EXTINF:-1,TRT 1 (1080p)\n"
+            "https://example.com/first.m3u8\n"
+            "#EXTINF:-1,TRT 1 (720p)\n"
+            "https://example.com/second.m3u8\n"
+        )
+
+        channels = self.fetch_playlist(content)
+
+        self.assertEqual(len(channels), 1)
+        self.assertEqual(
+            channels["trt 1"][1],
+            "https://example.com/first.m3u8",
+        )
+
+    def test_quoted_comma_in_header(self):
+        content = (
+            "#EXTM3U\n"
+            '#EXTINF:-1 group-title="News,Entertainment",NBC WNBC\n'
+            "https://example.com/nbc.m3u8\n"
+        )
+
+        channels = self.fetch_playlist(content)
+
+        self.assertIn("nbc wnbc", channels)
+
+    def test_download_failure(self):
+        with patch("update.urlopen", side_effect=TimeoutError):
+            with self.assertRaises(TimeoutError):
+                fetch_channels("https://example.com/playlist.m3u")
+
+
+class TestMain(unittest.TestCase):
+    def setUp(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+
+        self.output = Path(directory.name) / "channels.m3u"
+
+        self.turkish = {
+            "trt 1": [
+                '#EXTINF:-1 group-title="General",TRT 1',
+                "https://example.com/tr/trt1.m3u8",
+            ],
+            "nbc wnbc": [
+                '#EXTINF:-1 group-title="General",NBC WNBC',
+                "https://example.com/tr/wrong-nbc.m3u8",
+            ],
+        }
+
+        self.foreign = {
+            "nbc wnbc": [
+                '#EXTINF:-1 group-title="Entertainment",NBC WNBC',
+                "https://example.com/us/nbc.m3u8",
+            ],
+            "trt 1": [
+                '#EXTINF:-1 group-title="General",TRT 1',
+                "https://example.com/us/wrong-trt1.m3u8",
+            ],
+        }
+
+    def generate_playlist(self):
+        with (
+            patch("update.OUTPUT_FILE", self.output),
+            patch(
+                "update.fetch_channels",
+                side_effect=lambda url: {
+                    SOURCE_URLS["tr"]: self.turkish,
+                    SOURCE_URLS["us"]: self.foreign,
+                }[url],
+            ) as mock_fetch,
+            patch("builtins.print"),
+        ):
+            main()
+
+        return (
+            self.output.read_text(encoding="utf-8"),
+            mock_fetch,
+        )
+
+    def test_fetches_both_sources(self):
+        _, mock_fetch = self.generate_playlist()
+
+        self.assertEqual(mock_fetch.call_count, 2)
+        mock_fetch.assert_any_call(SOURCE_URLS["tr"])
+        mock_fetch.assert_any_call(SOURCE_URLS["us"])
+
+    def test_turkish_channel_uses_correct_source(self):
+        content, _ = self.generate_playlist()
+
+        self.assertIn(
+            "https://example.com/tr/trt1.m3u8",
+            content,
+        )
+        self.assertNotIn(
+            "https://example.com/us/wrong-trt1.m3u8",
+            content,
+        )
+
+    def test_foreign_channel_uses_correct_source(self):
+        content, _ = self.generate_playlist()
+
+        self.assertIn(
+            "https://example.com/us/nbc.m3u8",
+            content,
+        )
+        self.assertNotIn(
+            "https://example.com/tr/wrong-nbc.m3u8",
+            content,
+        )
+
+    def test_foreign_channel_only_in_ilyas(self):
+        content, _ = self.generate_playlist()
+
+        headers = [
+            line
+            for line in content.splitlines()
+            if line.startswith("#EXTINF:") and line.endswith(",NBC WNBC")
+        ]
+
+        self.assertEqual(len(headers), 1)
+        self.assertIn('group-title="ilyas"', headers[0])
+
+    def test_existing_playlist_preserved_on_download_failure(self):
+        original = "#EXTM3U\n"
+        self.output.write_text(original, encoding="utf-8")
+
+        with (
+            patch("update.OUTPUT_FILE", self.output),
+            patch(
+                "update.fetch_channels",
+                side_effect=[self.turkish, TimeoutError()],
+            ),
+        ):
+            with self.assertRaises(TimeoutError):
+                main()
+
+        self.assertEqual(
+            self.output.read_text(encoding="utf-8"),
+            original,
+        )
+
+    def test_no_matching_channels(self):
+        with (
+            patch("update.OUTPUT_FILE", self.output),
+            patch("update.fetch_channels", return_value={}),
+            patch("builtins.print"),
+        ):
+            with self.assertRaisesRegex(
+                RuntimeError,
+                "No matching channels found",
+            ):
+                main()
+
+        self.assertFalse(self.output.exists())
 
 
 class TestPlaylist(unittest.TestCase):
