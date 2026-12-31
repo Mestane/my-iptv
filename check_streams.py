@@ -17,6 +17,7 @@ MAX_WORKERS = 4
 
 def load_channels():
     channels = []
+    seen_urls = set()
     name = None
 
     for line in OUTPUT_FILE.read_text(encoding="utf-8").splitlines():
@@ -24,8 +25,12 @@ def load_channels():
 
         if line.startswith("#EXTINF:"):
             name = line.rsplit(",", 1)[-1]
+
         elif line.startswith(("http://", "https://")) and name:
-            channels.append((name, line))
+            if line not in seen_urls:
+                channels.append((name, line))
+                seen_urls.add(line)
+
             name = None
 
     return channels

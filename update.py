@@ -15,11 +15,12 @@ CHANNELS = {
     "Star TV": "Star TV (Turkiye)",
     "NOW": "NOW",
     "TV8": "TV8 (Turkiye)",
-    "TV8.5": "TV8.5",
+    "24 TV": "24 TV",
     "Beyaz TV": "Beyaz TV",
     "CNN Türk": "CNN Turk",
     "TRT Haber": "TRT Haber",
     "Habertürk": "Haberturk TV",
+    "Haber Global": "Haber Global",
     "NTV": "NTV (Turkiye)",
     "Halk TV": "Halk TV SD",
     "A Haber": "A Haber",
@@ -28,6 +29,8 @@ CHANNELS = {
     "TLC": "TLC",
     "360": "360",
     "A Spor": "A Spor SD",
+    "CNBC-e": "CNBC-e",
+    "TGRT Haber": "TGRT Haber",
 }
 
 EPG_IDS = {
@@ -51,6 +54,18 @@ EPG_IDS = {
     "TLC": "TLC.HD.tr",
 }
 
+CHANNEL_GROUPS = {
+    "Ulusal Kanallar": list(CHANNELS),
+    "ilyas": [
+        "CNBC-e",
+        "Habertürk",
+        "TRT Spor",
+        "TRT 1",
+        "Kanal D",
+        "Beyaz TV",
+    ],
+}
+
 
 def normalize(name):
     name = re.sub(r"\s*\(\d+p\)", "", name)
@@ -72,7 +87,6 @@ def main():
         lines = entry.strip().splitlines()
         header = lines[0]
 
-        # Ignore commas inside quoted M3U attributes.
         match = re.match(r'^#EXTINF:(?:[^",]|"[^"]*")*,(.*)$', header)
 
         if not match:
@@ -82,39 +96,47 @@ def main():
         available.setdefault(name, lines)
 
     playlist = [f'#EXTM3U x-tvg-url="{EPG_URL}"']
-    found = 0
+    found = set()
+    total_entries = 0
 
-    for display_name, source_name in CHANNELS.items():
-        entry = available.get(normalize(source_name))
+    for group_name, channel_names in CHANNEL_GROUPS.items():
+        print(f"\n--- {group_name} ---")
 
-        if not entry:
-            print(f"[MISSING] {display_name}")
-            continue
+        for display_name in channel_names:
+            source_name = CHANNELS[display_name]
+            entry = available.get(normalize(source_name))
 
-        header = re.sub(
-            r'group-title="[^"]*"',
-            'group-title="Ulusal Kanallar"',
-            entry[0],
-        )
+            if not entry:
+                print(f"[MISSING] {display_name}")
+                continue
 
-        header = re.sub(
-            r'^((?:[^",]|"[^"]*")*),.*$',
-            lambda match: f"{match.group(1)},{display_name}",
-            header,
-        )
-
-        epg_id = EPG_IDS.get(display_name)
-
-        if epg_id:
             header = re.sub(
-                r'tvg-id="[^"]*"',
-                lambda _: f'tvg-id="{epg_id}"',
+                r'group-title="[^"]*"',
+                lambda _: f'group-title="{group_name}"',
+                entry[0],
+            )
+
+            header = re.sub(
+                r'^((?:[^",]|"[^"]*")*),.*$',
+                lambda match: f"{match.group(1)},{display_name}",
                 header,
             )
 
-        playlist.extend([header, *entry[1:]])
-        found += 1
-        print(f"[OK] {display_name}")
+            epg_id = EPG_IDS.get(display_name)
+
+            if epg_id:
+                header = re.sub(
+                    r'tvg-id="[^"]*"',
+                    lambda _: f'tvg-id="{epg_id}"',
+                    header,
+                )
+
+            playlist.extend([header, *entry[1:]])
+
+            found.add(display_name)
+            total_entries += 1
+
+            print(f"[OK] {display_name}")
 
     if not found:
         raise RuntimeError("No matching channels found.")
@@ -124,7 +146,8 @@ def main():
         encoding="utf-8",
     )
 
-    print(f"\nTotal: {found}/{len(CHANNELS)} channels")
+    print(f"\nUnique channels: {len(found)}/{len(CHANNELS)}")
+    print(f"Playlist entries: {total_entries}")
     print(f"Saved: {OUTPUT_FILE}")
 
 
