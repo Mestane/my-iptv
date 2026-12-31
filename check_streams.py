@@ -1,10 +1,12 @@
 import json
+import os
 import shutil
 import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
-from update import OUTPUT_FILE
+from update import CHANNELS, OUTPUT_FILE
 
 TIMEOUT = 15
 MAX_ATTEMPTS = 3
@@ -32,10 +34,12 @@ def load_channels():
 def probe_stream(url):
     command = [
         "ffprobe",
-        "-v", "error",
+        "-v",
+        "error",
         "-show_entries",
         "stream=codec_type,codec_name,width,height",
-        "-of", "json",
+        "-of",
+        "json",
         url,
     ]
 
@@ -54,33 +58,22 @@ def probe_stream(url):
 
     streams = data.get("streams", [])
 
-    video = [
-        stream for stream in streams
-        if stream.get("codec_type") == "video"
-    ]
+    video = [stream for stream in streams if stream.get("codec_type") == "video"]
 
-    audio = [
-        stream for stream in streams
-        if stream.get("codec_type") == "audio"
-    ]
+    audio = [stream for stream in streams if stream.get("codec_type") == "audio"]
 
     if not video:
         raise ValueError("No video stream detected")
 
     best_video = max(
         video,
-        key=lambda stream: (
-            stream.get("width", 0) * stream.get("height", 0)
-        ),
+        key=lambda stream: stream.get("width", 0) * stream.get("height", 0),
     )
 
     return {
         "latency": elapsed,
         "video_codec": best_video.get("codec_name", "unknown"),
-        "audio_codec": (
-            audio[0].get("codec_name", "unknown")
-            if audio else "none"
-        ),
+        "audio_codec": (audio[0].get("codec_name", "unknown") if audio else "none"),
         "width": best_video.get("width", 0),
         "height": best_video.get("height", 0),
     }
@@ -96,9 +89,7 @@ def check_stream(channel):
             probe = probe_stream(url)
 
             status = (
-                "SLOW"
-                if probe["latency"] >= SLOW_THRESHOLD or attempt > 1
-                else "OK"
+                "SLOW" if probe["latency"] >= SLOW_THRESHOLD or attempt > 1 else "OK"
             )
 
             return {
@@ -115,8 +106,7 @@ def check_stream(channel):
 
         except subprocess.CalledProcessError as error:
             last_error = (
-                error.stderr.strip()
-                or f"FFprobe exited with code {error.returncode}"
+                error.stderr.strip() or f"FFprobe exited with code {error.returncode}"
             )
 
         except (ValueError, OSError) as error:
@@ -133,6 +123,87 @@ def check_stream(channel):
         "total": time.monotonic() - started_at,
         "error": last_error,
     }
+
+
+def generate_report(results):
+    healthy = sum(r["status"] == "OK" for r in results)
+    slow = sum(r["status"] == "SLOW" for r in results)
+    failed = sum(r["status"] == "FAILED" for r in results)
+
+    available = {result["name"] for result in results}
+    missing = [name for name in CHANNELS if name not in available]
+
+    status_labels = {
+        "OK": "🟢 Healthy",
+        "SLOW": "🟡 Slow",
+        "FAILED": "🔴 Failed",
+    }
+
+    lines = [
+        "## IPTV Stream Health Report",
+        "",
+        f"- **Healthy:** {healthy}",
+        f"- **Slow:** {slow}",
+        f"- **Failed:** {failed}",
+        f"- **Total:** {len(results)}",
+        f"- **Playlist coverage:** {len(available)}/{len(CHANNELS)}",
+        f"- **Missing channels:** {', '.join(missing) or 'None'}",
+        "",
+        "| Channel | Status | Probe | Attempts | Total | Resolution | Video | Audio |",
+        "|---|---|---:|---:|---:|---|---|---|",
+    ]
+
+    for result in results:
+        latency = result["latency"]
+        latency_text = f"{latency:.2f}s" if latency is not None else "-"
+
+        resolution = (
+            f"{result['width']}x{result['height']}"
+            if result["status"] != "FAILED"
+            else "-"
+        )
+
+        lines.append(
+            f"| {result['name']} "
+            f"| {status_labels[result['status']]} "
+            f"| {latency_text} "
+            f"| {result['attempts']} "
+            f"| {result['total']:.2f}s "
+            f"| {resolution} "
+            f"| {result.get('video_codec', '-')} "
+            f"| {result.get('audio_codec', '-')} |"
+        )
+
+    if failed:
+        lines.extend(["", "### Failed Streams", ""])
+
+        for result in results:
+            if result["status"] == "FAILED":
+                error = " ".join(result["error"].split())
+                error = error.replace("&", "&amp;")
+                error = error.replace("<", "&lt;")
+                error = error.replace(">", "&gt;")
+                lines.append(f"- **{result['name']}:** {error}")
+
+    lines.extend(
+        [
+            "",
+            "> Results reflect the network environment of the runner.",
+            "> A failed probe does not necessarily mean the channel is unavailable everywhere.",
+        ]
+    )
+
+    return "\n".join(lines) + "\n"
+
+
+def write_summary(results):
+    summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+
+    if not summary_path:
+        return
+
+    with Path(summary_path).open("a", encoding="utf-8") as file:
+        file.write(generate_report(results))
 
 
 def main():
@@ -156,9 +227,7 @@ def main():
         attempts = result["attempts"]
         total = result["total"]
 
-        latency_text = (
-            f"{latency:.2f}s" if latency is not None else "-"
-        )
+        latency_text = f"{latency:.2f}s" if latency is not None else "-"
 
         media_info = ""
 
@@ -185,6 +254,8 @@ def main():
     print(f"Slow:    {sum(r['status'] == 'SLOW' for r in results)}")
     print(f"Failed:  {sum(r['status'] == 'FAILED' for r in results)}")
     print(f"Total:   {len(results)}")
+
+    write_summary(results)
 
 
 if __name__ == "__main__":
