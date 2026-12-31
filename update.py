@@ -7,6 +7,7 @@ OUTPUT_FILE = Path(__file__).parent / "channels.m3u"
 EPG_URL = "https://epgshare01.online/epgshare01/epg_ripper_TR1.xml.gz"
 
 CHANNELS = {
+    "Lalegül TV": "Lalegul TV",
     "TRT 1": "TRT 1",
     "ATV": "ATV (Turkiye)",
     "Kanal D": "Kanal D (Turkiye)",
