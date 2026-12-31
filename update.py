@@ -1,4 +1,3 @@
-
 import re
 from pathlib import Path
 from urllib.request import urlopen
@@ -70,7 +69,19 @@ def main():
             print(f"[MISSING] {display_name}")
             continue
 
-        playlist.extend(entry)
+        header = re.sub(
+            r'group-title="[^"]*"',
+            'group-title="Ulusal Kanallar"',
+            entry[0],
+        )
+
+        header = re.sub(
+            r'^((?:[^",]|"[^"]*")*),.*$',
+            lambda match: f"{match.group(1)},{display_name}",
+            header,
+        )
+
+        playlist.extend([header, *entry[1:]])
         found += 1
         print(f"[OK] {display_name}")
 
