@@ -4,6 +4,7 @@ from urllib.request import urlopen
 
 SOURCE_URL = "https://iptv-org.github.io/iptv/countries/tr.m3u"
 OUTPUT_FILE = Path(__file__).parent / "channels.m3u"
+EPG_URL = "https://epgshare01.online/epgshare01/epg_ripper_TR1.xml.gz"
 
 CHANNELS = {
     "TRT 1": "TRT 1",
@@ -27,6 +28,28 @@ CHANNELS = {
     "TLC": "TLC",
     "360": "360",
     "A Spor": "A Spor SD",
+}
+
+EPG_IDS = {
+    "TRT 1": "TRT.1.HD.tr",
+    "ATV": "ATV.HD.tr",
+    "Kanal D": "KANAL.D.HD.tr",
+    "Show TV": "SHOW.TV.HD.tr",
+    "Star TV": "STAR.TV.HD.tr",
+    "NOW": "FOX.HD.tr",
+    "TV8": "TV8.HD.tr",
+    "Beyaz TV": "BEYAZ.TV.HD.tr",
+    "CNN Türk": "CNN.TÜRK.HD.tr",
+    "TRT Haber": "TRT.HABER.HD.tr",
+    "Habertürk": "HABERTÜRK.HD.tr",
+    "NTV": "NTV.HD.tr",
+    "A Haber": "A.HABER.HD.tr",
+    "TRT Spor": "TRT.SPOR.HD.tr",
+    "TRT Belgesel": "TRT.BELGESEL.HD.tr",
+    "DMAX": "DMAX.HD.tr",
+    "360": "360.HD.tr",
+    "A Spor": "A.SPOR.HD.tr",
+    "TLC": "TLC.HD.tr",
 }
 
 
@@ -59,7 +82,7 @@ def main():
         name = normalize(match.group(1))
         available.setdefault(name, lines)
 
-    playlist = ["#EXTM3U"]
+    playlist = [f'#EXTM3U x-tvg-url="{EPG_URL}"']
     found = 0
 
     for display_name, source_name in CHANNELS.items():
@@ -80,6 +103,15 @@ def main():
             lambda match: f"{match.group(1)},{display_name}",
             header,
         )
+
+        epg_id = EPG_IDS.get(display_name)
+
+        if epg_id:
+            header = re.sub(
+                r'tvg-id="[^"]*"',
+                lambda _: f'tvg-id="{epg_id}"',
+                header,
+            )
 
         playlist.extend([header, *entry[1:]])
         found += 1
