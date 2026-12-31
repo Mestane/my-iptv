@@ -31,7 +31,7 @@ class TestPlaylist(unittest.TestCase):
         self.assertIn(f'x-tvg-url="{EPG_URL}"', self.lines[0])
 
     def test_channel_count(self):
-        self.assertGreaterEqual(len(self.headers), 19)
+        self.assertGreaterEqual(len(self.headers), 18)
         self.assertLessEqual(len(self.headers), len(CHANNELS))
 
     def test_channel_group(self):
