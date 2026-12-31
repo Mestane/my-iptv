@@ -1,0 +1,90 @@
+
+import re
+from pathlib import Path
+from urllib.request import urlopen
+
+SOURCE_URL = "https://iptv-org.github.io/iptv/countries/tr.m3u"
+OUTPUT_FILE = Path(__file__).parent / "channels.m3u"
+
+CHANNELS = {
+    "TRT 1": "TRT 1",
+    "ATV": "ATV (Turkiye)",
+    "Kanal D": "Kanal D (Turkiye)",
+    "Show TV": "Show TV",
+    "Star TV": "Star TV (Turkiye)",
+    "NOW": "NOW",
+    "TV8": "TV8 (Turkiye)",
+    "TV8.5": "TV8.5",
+    "Beyaz TV": "Beyaz TV",
+    "CNN Türk": "CNN Turk",
+    "TRT Haber": "TRT Haber",
+    "Habertürk": "Haberturk TV",
+    "NTV": "NTV (Turkiye)",
+    "Halk TV": "Halk TV SD",
+    "A Haber": "A Haber",
+    "TRT Spor": "TRT Spor",
+    "TRT Belgesel": "TRT Belgesel",
+    "DMAX": "DMAX (Turkiye)",
+    "TLC": "TLC",
+    "360": "360",
+    "A Spor": "A Spor SD",
+}
+
+
+def normalize(name):
+    name = re.sub(r"\s*\(\d+p\)", "", name)
+    name = re.sub(r"\s*\[[^\]]+\]", "", name)
+    return name.strip().casefold()
+
+
+def main():
+    with urlopen(SOURCE_URL, timeout=30) as response:
+        content = response.read().decode("utf-8-sig")
+
+    entries = re.split(r"(?m)(?=^#EXTINF:)", content)
+    available = {}
+
+    for entry in entries:
+        if not entry.startswith("#EXTINF:"):
+            continue
+
+        lines = entry.strip().splitlines()
+        header = lines[0]
+
+        # Ignore commas inside quoted M3U attributes.
+        match = re.match(r'^#EXTINF:(?:[^",]|"[^"]*")*,(.*)$', header)
+
+        if not match:
+            continue
+
+        name = normalize(match.group(1))
+        available.setdefault(name, lines)
+
+    playlist = ["#EXTM3U"]
+    found = 0
+
+    for display_name, source_name in CHANNELS.items():
+        entry = available.get(normalize(source_name))
+
+        if not entry:
+            print(f"[MISSING] {display_name}")
+            continue
+
+        playlist.extend(entry)
+        found += 1
+        print(f"[OK] {display_name}")
+
+    if not found:
+        raise RuntimeError("No matching channels found.")
+
+    OUTPUT_FILE.write_text(
+        "\n".join(playlist) + "\n",
+        encoding="utf-8",
+    )
+
+    print(f"\nTotal: {found}/{len(CHANNELS)} channels")
+    print(f"Saved: {OUTPUT_FILE}")
+
+
+if __name__ == "__main__":
+    main()
