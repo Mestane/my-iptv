@@ -45,18 +45,6 @@ https://rnttwmjcin.turknet.ercdn.net/lcpmvefbyo/aspor/aspor.m3u8
 https://hnpsechtsc.turknet.ercdn.net/xpnvudnlsv/cnbc-e/cnbc-e.m3u8
 #EXTINF:-1 tvg-id="TGRTHaber.tr@SD" tvg-logo="https://i.imgur.com/PrxwKDw.png" group-title="Ulusal Kanallar",TGRT Haber
 https://canli.tgrthaber.com/tgrt.m3u8
-#EXTINF:-1 tvg-id="CNBCe.tr@SD" tvg-logo="https://s.cnbce.com/dist/images/logo-nav.png" group-title="ilyas",CNBC-e
-https://hnpsechtsc.turknet.ercdn.net/xpnvudnlsv/cnbc-e/cnbc-e.m3u8
-#EXTINF:-1 tvg-id="HABERTÜRK.HD.tr" tvg-logo="https://i.imgur.com/6Tw3rUp.png" group-title="ilyas",Habertürk
-https://tv.ensonhaber.com/haberturk/haberturk.m3u8
-#EXTINF:-1 tvg-id="TRT.SPOR.HD.tr" tvg-logo="https://i.imgur.com/6tv0zxh.png" group-title="ilyas",TRT Spor
-https://tv-trtspor1.medya.trt.com.tr/master.m3u8
-#EXTINF:-1 tvg-id="TRT.1.HD.tr" tvg-logo="https://upload.wikimedia.org/wikipedia/commons/thumb/8/85/TRT_1_logo_%282021-%29.svg/960px-TRT_1_logo_%282021-%29.svg.png" group-title="ilyas",TRT 1
-https://tv-trt1.medya.trt.com.tr/master.m3u8
-#EXTINF:-1 tvg-id="KANAL.D.HD.tr" tvg-logo="https://i.imgur.com/9o1atM6.png" group-title="ilyas",Kanal D
-https://demiroren.daioncdn.net/kanald/kanald.m3u8?app=kanald_web&ce=3
-#EXTINF:-1 tvg-id="BEYAZ.TV.HD.tr" tvg-logo="https://i.imgur.com/uykIdML.png" group-title="ilyas",Beyaz TV
-https://beyaztv-live.daioncdn.net/beyaztv/beyaztv.m3u8
 #EXTINF:-1 tvg-id="NBC.us@WNBC" tvg-logo="https://i.imgur.com/nxY84W5.png" group-title="ilyas",NBC WNBC
 https://d368vp0qqzvkid.cloudfront.net/manifest/3fec3e5cac39a52b2132f9c66c83dae043dc17d4/prod_default_nbc-direct/29b94913-6f38-4c8e-bc25-5dad02d3276f/4.m3u8
 #EXTINF:-1 tvg-id="NBC.us@KNBC" tvg-logo="https://i.imgur.com/nxY84W5.png" group-title="ilyas",NBC KNBC

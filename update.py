@@ -79,12 +79,6 @@ EPG_IDS = {
 CHANNEL_GROUPS = {
     "Ulusal Kanallar": list(TURKISH_CHANNELS),
     "ilyas": [
-        "CNBC-e",
-        "Habertürk",
-        "TRT Spor",
-        "TRT 1",
-        "Kanal D",
-        "Beyaz TV",
         *FOREIGN_CHANNELS,
     ],
 }
